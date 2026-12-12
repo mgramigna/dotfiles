@@ -1,9 +1,19 @@
 {
-  "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-5.5",
-  "defaultThinkingLevel": "low",
-  "theme": "catppuccin-macchiato",
+  "theme": "dark",
+  "enabledModels": [
+    "openai/gpt-6.2-sol",
+    "openai/gpt-6.3-astra",
+    "openai/gpt-6-luna",
+    "pi-claude-cli/claude-opus-5-5",
+    "pi-claude-cli/claude-fable-5-2"
+  ],
+  "defaultProvider": "openai",
+  "defaultModel": "gpt-6.2-sol",
+  "hideThinkingBlock": true,
+  "defaultThinkingLevel": "medium",
   "packages": [
-    "npm:@ff-labs/pi-fff"
+    "npm:@ff-labs/pi-fff",
+    "npm:pi-web-access",
+    "git:github.com/dmmulroy/pi-claude-cli"
   ]
 }

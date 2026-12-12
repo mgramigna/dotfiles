@@ -9,6 +9,14 @@ home/.config/opencode/service.json
 
 # Pi local state / secrets
 home/.pi/agent/auth.json
+home/.pi/agent/mcp-auth.json
+home/.pi/agent/mcp.json
+home/.pi/agent/figma.json
+home/.pi/agent/council.json
+home/.pi/agent/council/
+home/.pi/agent/overseer/
+home/.pi/agent/git/
+home/.pi/agent/pi-web-access/
 home/.pi/agent/settings.json
 home/.pi/agent/swear-jar-patterns.txt
 home/.pi/agent/sessions/

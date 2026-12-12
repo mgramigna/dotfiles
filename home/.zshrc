@@ -58,3 +58,7 @@ export PATH="$BUN_INSTALL/bin:$PATH"
 
 # Added by the Hunk installer (https://hunk.dev)
 export PATH='/Users/matt/.hunk/bin':"$PATH"
+
+
+# Added by Antigravity CLI installer
+export PATH="/home/mg/.local/bin:$PATH"
