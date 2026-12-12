@@ -55,9 +55,8 @@ export default function (pi: ExtensionAPI) {
 	function getClient(ctx: ExtensionContext, filePath?: string): TypeScriptLspClient {
 		if (disabled) throw new Error("TypeScript native LSP diagnostics are disabled for this session");
 		const root = discoverProjectRoot(filePath ?? ctx.cwd, ctx.cwd);
-		const typescript = findInstalledTypeScript(root);
-		if (!typescript || !isTypeScript7OrNewer(typescript.version)) {
-			throw new Error(typescript ? `project uses TypeScript ${typescript.version}; native LSP requires TypeScript 7+` : "project does not have a local TypeScript installation");
+		if (!hasTypeScriptServer(root)) {
+			throw new Error("project requires a local TypeScript 7+ installation or an Effect tsrs launcher");
 		}
 		let client = clients.get(root);
 		if (!client || client.disposed) {
@@ -87,8 +86,8 @@ export default function (pi: ExtensionAPI) {
 		const absolutePath = resolve(ctx.cwd, filePath);
 		if (isIgnoredDiagnosticPath(absolutePath)) return;
 		const root = discoverProjectRoot(absolutePath, ctx.cwd);
-		if (!isTypeScript7Project(root)) {
-			lastHealth = "disabled: current project is not using TypeScript 7+";
+		if (!hasTypeScriptServer(root)) {
+			lastHealth = "disabled: no supported TypeScript server configured";
 			updateStatus(ctx);
 			return;
 		}
@@ -232,7 +231,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "typescript_lsp_diagnostics",
 		label: "TypeScript LSP Diagnostics",
-		description: "Report the current error-level TypeScript diagnostics captured from the native TypeScript 7 LSP.",
+		description: "Report the current error-level TypeScript diagnostics captured from the workspace language server.",
 		promptSnippet: "Report current TypeScript native LSP error diagnostics",
 		parameters: Type.Object({}),
 		async execute() {
@@ -276,14 +275,12 @@ export default function (pi: ExtensionAPI) {
 		}
 		try {
 			const root = discoverProjectRoot(ctx.cwd, ctx.cwd);
-			const typescript = findInstalledTypeScript(root);
-			if (!typescript || !isTypeScript7OrNewer(typescript.version)) {
-				lastHealth = "disabled: current project is not using TypeScript 7+";
+			if (!hasTypeScriptServer(root)) {
+				lastHealth = "disabled: no supported TypeScript server configured";
 				return [
 					"TypeScript native LSP diagnostics: disabled",
 					`cwd: ${ctx.cwd}`,
-					typescript ? `typescript: ${typescript.version} (${typescript.packageJsonPath})` : "typescript: no local installation found",
-					"reason: native LSP requires a local TypeScript 7+ installation",
+					"reason: requires local TypeScript 7+ or the workspace's Effect tsrs launcher",
 				].join("\n");
 			}
 			const lsp = getClient(ctx);
@@ -306,7 +303,7 @@ export default function (pi: ExtensionAPI) {
 				"Install TypeScript 7 in the project, or ensure a TypeScript 7 tsc is on PATH:",
 				"  npm install -D typescript@7.0.2",
 				"",
-				"The extension starts the server with: tsc --lsp --stdio. It does not use @typescript/native-preview or tsgo.",
+				"For Effect tsrs workspaces, install the project dependencies to make the launcher available.",
 			].join("\n");
 		}
 	}
@@ -329,7 +326,7 @@ export default function (pi: ExtensionAPI) {
 				.map((filePath) => resolve(ctx.cwd, filePath))
 				.filter((filePath, index, all) => {
 					if (!isTypeScriptLike(filePath) || isIgnoredDiagnosticPath(filePath) || all.indexOf(filePath) !== index) return false;
-					return isTypeScript7Project(discoverProjectRoot(filePath, ctx.cwd));
+					return hasTypeScriptServer(discoverProjectRoot(filePath, ctx.cwd));
 				});
 
 			if (refreshablePaths.length === 0) {
@@ -576,7 +573,9 @@ type TypeScriptInstallation = { root: string; version: string; packageJsonPath: 
 
 function discoverProjectRoot(filePath: string, fallbackCwd: string): string {
 	const absolutePath = resolve(fallbackCwd, filePath);
-	let dir = isDirectoryPath(absolutePath) ? absolutePath : dirname(absolutePath);
+	const dir = isDirectoryPath(absolutePath) ? absolutePath : dirname(absolutePath);
+	const effectRoot = ancestors(dir).find(hasEffectTsrsLauncher);
+	if (effectRoot) return effectRoot;
 	let firstPackage: string | undefined;
 	let firstWorkspace: string | undefined;
 	for (const current of ancestors(dir)) {
@@ -591,7 +590,19 @@ function discoverProjectRoot(filePath: string, fallbackCwd: string): string {
 	return firstPackage ?? firstWorkspace ?? fallbackCwd;
 }
 
-function isTypeScript7Project(root: string): boolean {
+function hasEffectTsrsLauncher(root: string): boolean {
+	if (!existsSync(resolve(root, "node_modules/.bin/effect-tsgo"))) return false;
+	try {
+		const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+		return typeof pkg.devDependencies?.["@effect/tsgo"] === "string" &&
+			typeof pkg.scripts?.typecheck === "string" && /^effect-tsgo\s+tsrs\s/.test(pkg.scripts.typecheck);
+	} catch {
+		return false;
+	}
+}
+
+function hasTypeScriptServer(root: string): boolean {
+	if (hasEffectTsrsLauncher(root)) return true;
 	const typescript = findInstalledTypeScript(root);
 	return Boolean(typescript && isTypeScript7OrNewer(typescript.version));
 }
@@ -629,6 +640,9 @@ function isTypeScript7OrNewer(version: string): boolean {
 }
 
 function buildTscCandidates(root: string): TscCandidate[] {
+	if (hasEffectTsrsLauncher(root)) {
+		return [{ command: resolve(root, "node_modules/.bin/effect-tsgo"), args: ["tsrs", "--lsp", "--stdio"], cwd: root }];
+	}
 	const candidates: TscCandidate[] = [];
 	const seen = new Set<string>();
 	const add = (candidate: TscCandidate) => {

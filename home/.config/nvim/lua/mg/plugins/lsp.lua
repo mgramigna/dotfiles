@@ -99,8 +99,43 @@ return {
 				},
 			})
 
-			-- tsc watches virtual bundled:// libs, which Neovim cannot parse as filesystem globs.
+			local native_tsc = vim.lsp.config.tsc
+			local function has_effect_tsrs(root)
+				local ok, package = pcall(function()
+					return vim.json.decode(table.concat(vim.fn.readfile(root .. "/package.json"), "\n"))
+				end)
+				return ok
+					and type(package) == "table"
+					and type(package.devDependencies) == "table"
+					and type(package.devDependencies["@effect/tsgo"]) == "string"
+					and type(package.scripts) == "table"
+					and type(package.scripts.typecheck) == "string"
+					and package.scripts.typecheck:match("^effect%-tsgo%s+tsrs%s")
+					and vim.fn.executable(root .. "/node_modules/.bin/effect-tsgo") == 1
+			end
+
+			-- TypeScript servers can ask Neovim to watch virtual bundled:// libs.
 			vim.lsp.config("tsc", {
+				root_dir = function(bufnr, on_dir)
+					local root = vim.fs.root(bufnr, function(name, path)
+						return name == "package.json" and has_effect_tsrs(vim.fs.dirname(path))
+					end)
+					if root then
+						return on_dir(root)
+					end
+					return native_tsc.root_dir(bufnr, on_dir)
+				end,
+				cmd = function(dispatchers, config)
+					local root = config.root_dir
+					if root and has_effect_tsrs(root) then
+						return vim.lsp.rpc.start(
+							{ root .. "/node_modules/.bin/effect-tsgo", "tsrs", "--lsp", "--stdio" },
+							dispatchers,
+							{ cwd = root }
+						)
+					end
+					return native_tsc.cmd(dispatchers, config)
+				end,
 				capabilities = {
 					workspace = {
 						didChangeWatchedFiles = { dynamicRegistration = false },
