@@ -1,19 +1,21 @@
 {
-  "theme": "dark",
-  "enabledModels": [
-    "openai/gpt-6.2-sol",
-    "openai/gpt-6.3-astra",
-    "openai/gpt-6-luna",
-    "pi-claude-cli/claude-opus-5-5",
-    "pi-claude-cli/claude-fable-5-2"
-  ],
-  "defaultProvider": "openai",
-  "defaultModel": "gpt-6.2-sol",
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.3-astra",
+  "defaultThinkingLevel": "high",
+  "theme": "catppuccin-macchiato",
   "hideThinkingBlock": true,
-  "defaultThinkingLevel": "medium",
+  "enabledModels": [
+    "openai-codex/gpt-6.3-astra",
+    "openai-codex/gpt-6-luna",
+    "openai-codex/gpt-6.2-sol",
+    "pi-claude-cli/claude-opus-5-5",
+    "pi-claude-cli/claude-fable-5-2",
+    "amazon-bedrock/us.anthropic.claude-opus-5-5"
+  ],
   "packages": [
     "npm:@ff-labs/pi-fff",
     "npm:pi-web-access",
+    "npm:@plannotator/pi-extension",
     "git:github.com/dmmulroy/pi-claude-cli"
   ]
 }

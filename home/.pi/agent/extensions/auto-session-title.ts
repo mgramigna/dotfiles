@@ -1,6 +1,7 @@
 import { complete } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getPreferredModel } from "../shared/model-prefs";
+import { readPreferences } from "../shared/preferences.ts";
+
 const MAX_PROMPT_CHARS = 4_000;
 const MAX_TITLE_CHARS = 60;
 
@@ -33,11 +34,16 @@ function cleanTitle(raw: string): string | undefined {
 }
 
 async function generateTitle(prompt: string, ctx: ExtensionContext): Promise<string | undefined> {
-	const preferred = await getPreferredModel(ctx, "small");
-	if (!preferred) return undefined;
+	const { models, sessionTitle } = readPreferences();
+	if (sessionTitle?.enabled === false || !models?.small) return;
+	const separator = models.small.indexOf("/");
+	const model = ctx.modelRegistry.find(models.small.slice(0, separator), models.small.slice(separator + 1));
+	if (!model) return;
+	const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
+	if (!auth.ok || !auth.apiKey) return;
 
 	const response = await complete(
-		preferred.model,
+		model,
 		{
 			messages: [
 				{
@@ -52,11 +58,7 @@ async function generateTitle(prompt: string, ctx: ExtensionContext): Promise<str
 				},
 			],
 		},
-		{
-			apiKey: preferred.auth.apiKey,
-			headers: preferred.auth.headers,
-			reasoningEffort: preferred.reasoningEffort,
-		},
+		{ apiKey: auth.apiKey, headers: auth.headers },
 	);
 
 	const text = response.content
@@ -65,45 +67,6 @@ async function generateTitle(prompt: string, ctx: ExtensionContext): Promise<str
 		.join("\n");
 
 	return cleanTitle(text);
-}
-
-export async function renameHerdrTab(
-	pi: ExtensionAPI,
-	ctx: ExtensionContext,
-	title: string,
-	isCurrent: () => boolean,
-): Promise<void> {
-	const tabId = process.env.HERDR_TAB_ID;
-	// Headless child agents inherit Herdr's environment but must not rename their parent's tab.
-	if (ctx.mode !== "tui" || process.env.HERDR_ENV !== "1" || !tabId || !isCurrent()) return;
-
-	try {
-		await pi.exec("herdr", ["tab", "rename", tabId, title], { timeout: 2_000 });
-	} catch {
-		// Missing Herdr, stale tab IDs, and API failures must not interrupt Pi.
-	}
-}
-
-export async function renameHerdrWorktree(
-	pi: ExtensionAPI,
-	ctx: ExtensionContext,
-	title: string,
-	isCurrent: () => boolean,
-): Promise<void> {
-	const workspaceId = process.env.HERDR_WORKSPACE_ID;
-	// Headless child agents inherit Herdr's environment but must not rename their parent's workspace.
-	if (ctx.mode !== "tui" || process.env.HERDR_ENV !== "1" || !workspaceId || !isCurrent()) return;
-
-	try {
-		const result = await pi.exec("herdr", ["workspace", "get", workspaceId], { timeout: 2_000 });
-		if (result.code !== 0 || !isCurrent()) return;
-		const workspace = JSON.parse(result.stdout)?.result?.workspace;
-		// Use checkout provenance, not the branch name: a primary checkout can be on any branch.
-		if (workspace?.workspace_id !== workspaceId || workspace?.worktree?.is_linked_worktree !== true) return;
-		await pi.exec("herdr", ["workspace", "rename", workspaceId, title], { timeout: 2_000 });
-	} catch {
-		// Missing Herdr, stale workspace IDs, and API failures must not interrupt Pi.
-	}
 }
 
 export default function (pi: ExtensionAPI) {
@@ -123,6 +86,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", (event, ctx) => {
+		if (!("prompt" in event)) return;
 		const sessionFile = ctx.sessionManager.getSessionFile() ?? "<memory>";
 		if (attemptedForSession === sessionFile) return;
 		if (pi.getSessionName()) return;
@@ -139,8 +103,6 @@ export default function (pi: ExtensionAPI) {
 				const title = await generateTitle(prompt, ctx);
 				if (!isCurrent() || !title || pi.getSessionName()) return;
 				pi.setSessionName(title);
-				await renameHerdrTab(pi, ctx, title, isCurrent);
-				await renameHerdrWorktree(pi, ctx, title, isCurrent);
 			} catch {
 				// Fail safe: never interrupt the turn and never rename on errors.
 			}

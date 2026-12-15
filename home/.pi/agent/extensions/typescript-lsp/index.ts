@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Key } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
+import { readPreferences } from "../../shared/preferences.ts";
 
 type Diagnostic = {
 	severity?: number;
@@ -42,7 +43,10 @@ const DIAGNOSTIC_SETTLE_MS = 1_200;
 const MAX_REPORTED_DIAGNOSTICS = 30;
 const EXTENSION_PATH_MARKER = "/typescript-lsp/index.ts";
 const PI_EXTENSIONS_PATH_MARKERS = ["/.pi/agent/extensions/", "/.pi/agents/extensions/"];
-const REFERENCE_REPO_ROOTS = [resolve(homedir(), ".local/share/pi/references")];
+const REFERENCE_REPO_ROOTS = [
+	resolve(homedir(), ".local/share/pi/references"),
+	resolve(process.env.REFERENCE_REPOS_HOME || resolve(process.env.XDG_DATA_HOME || resolve(homedir(), ".local/share"), "reference-repos")),
+];
 
 export default function (pi: ExtensionAPI) {
 	const clients = new Map<string, TypeScriptLspClient>();
@@ -146,6 +150,11 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	pi.on("session_start", (_event, ctx) => {
+		try {
+			disabled = readPreferences().typescriptLsp?.enabled === false;
+		} catch (error) {
+			ctx.ui.notify(String(error), "warning");
+		}
 		updateStatus(ctx);
 	});
 

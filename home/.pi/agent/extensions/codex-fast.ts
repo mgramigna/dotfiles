@@ -1,25 +1,19 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Key } from "@earendil-works/pi-tui";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Key, Text } from "@earendil-works/pi-tui";
+import { readPreferences, saveFastMode } from "../shared/preferences.ts";
 
-const statePath = join(getAgentDir(), "codex-fast.json");
 const statusKey = "06-codex-fast";
-
-function readEnabled(): boolean {
-  try {
-    return JSON.parse(readFileSync(statePath, "utf8")) === true;
-  } catch {
-    return false;
-  }
-}
 
 function supportsFastMode(ctx: ExtensionContext): boolean {
   return ctx.model?.provider === "openai" || ctx.model?.provider === "openai-codex";
 }
 
 export default function (pi: ExtensionAPI) {
-  let enabled = readEnabled();
+  let enabled = false;
+
+  pi.registerEntryRenderer<{ enabled: boolean }>("codex-fast-status", (entry, _options, theme) =>
+    new Text(theme.fg("dim", `Codex Fast mode ${entry.data?.enabled ? "enabled" : "disabled"} across sessions.`), 0, 1),
+  );
 
   function updateStatus(ctx: ExtensionContext) {
     if (ctx.mode !== "tui") return;
@@ -29,20 +23,28 @@ export default function (pi: ExtensionAPI) {
     ctx.ui.setStatus(statusKey, status);
   }
 
-  pi.on("session_start", (_event, ctx) => updateStatus(ctx));
+  pi.on("session_start", (_event, ctx) => {
+    try {
+      enabled = readPreferences().codexFast?.enabled === true;
+    } catch (error) {
+      enabled = false;
+      ctx.ui.notify(String(error), "warning");
+    }
+    updateStatus(ctx);
+  });
 
   pi.on("model_select", (_event, ctx) => updateStatus(ctx));
 
   function setEnabled(value: boolean, ctx: ExtensionContext) {
     try {
-      writeFileSync(statePath, `${JSON.stringify(value)}\n`, "utf8");
+      saveFastMode(value);
     } catch (error) {
       ctx.ui.notify(`Could not save Codex Fast mode: ${String(error)}`, "error");
       return;
     }
     enabled = value;
     updateStatus(ctx);
-    ctx.ui.notify(`Codex Fast mode ${enabled ? "on" : "off"}`, "info");
+    pi.appendEntry("codex-fast-status", { enabled });
   }
 
   pi.registerCommand("fast", {

@@ -1,0 +1,19 @@
+{
+  "models": {
+    "small": "openai-codex/gpt-6-luna"
+  },
+  "advisor": {
+    "model": "openai-codex/gpt-6.2-astra",
+    "thinking": "high",
+    "maxContextEntries": 20
+  },
+  "sessionTitle": {
+    "enabled": true
+  },
+  "codexFast": {
+    "enabled": false
+  },
+  "typescriptLsp": {
+    "enabled": true
+  }
+}

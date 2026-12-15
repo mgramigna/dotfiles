@@ -76,7 +76,6 @@ home/.config/tmux
 home/.config/starship
 home/.config/herdr
 home/.pi/agent
-home/.local/scripts
 ```
 
 macOS-only app configs are organized in the `macos` Stow package:
@@ -85,6 +84,7 @@ macOS-only app configs are organized in the `macos` Stow package:
 macos/.config/ghostty
 macos/.config/karabiner
 macos/.config/cmux
+macos/.local/scripts/herdr-status
 ```
 
 The default Ubuntu setup links:
@@ -96,29 +96,31 @@ The default Ubuntu setup links:
 - `~/.config/starship`
 - `~/.config/herdr`
 - `~/.pi/agent`
-- `~/.local/scripts`
+
+### Agent skills
+
+Install skills separately from [mgramigna/skills](https://github.com/mgramigna/skills) with `npx skills add mgramigna/skills`. Stow does not manage skills.
+
+For background delegation, install `team`. Ask your agent to delegate a job, or in Pi run `/skill:team Delegate the parser fix to a team and run its tests`. Set defaults in the conversation or specify a worktree, models, or a separate reviewer for one job. No Pi extension is required.
+
+### Pi configuration
+
+Pi's [settings example](home/.pi/agent/settings.example.json) lists the public packages, theme and model defaults. Keep your own `~/.pi/agent/settings.json` local.
+
+For the custom extensions, copy [preferences.example.json](home/.pi/agent/preferences.example.json) to `~/.pi/agent/preferences.json` if it doesn't exist. Edit that file and run `/reload`. No project overrides are loaded.
+
+- `models.small` names the model for automatic session titles. Without a small model, Pi skips naming rather than using the main model. Set `sessionTitle.enabled` to false to turn naming off.
+- Set `advisor.model` to a `provider/model-id`. Optional fields are `thinking`, `maxContextEntries` and `systemPrompt`. Use `/advisor config` to inspect the result.
+- `/fast on|off` and Ctrl+Shift+R persist `codexFast.enabled`. Priority processing defaults to off.
+- `typescriptLsp.enabled` defaults to true. Ctrl+Shift+L toggles diagnostics for the current session only.
 
 ### Pi reviewer
 
-Run `/review <request>` for a user-requested, independent background review of a diff, commit, PR, document or idea. Keep chatting while it investigates. It inherits the current model with high reasoning; `--model` and `--thinking` override a single review.
+Run `/review <request>` for an independent adversarial review of a diff, commit, PR, document or idea. Keep chatting while it investigates. It inherits the current model with high reasoning; `--model` and `--thinking` override a single review.
 
 See [Reviewer](docs/reviewer.md) for commands, autocomplete, conversation context and review limits.
 
-### Pi council review
-
-Run `/council` for a user-requested, multi-model correctness and security review. Members investigate independently, challenge each other's findings, and report only unanimously accepted issues. Models cannot invoke a council review themselves.
-
-See [Council review](docs/council.md) for commands, model configuration and review limits.
-
-### Pi sequence diagrams
-
-Pi renders supported Mermaid `sequenceDiagram` blocks as compact ASCII diagrams in the terminal, without adding a Mermaid/browser dependency. Ask Pi to diagram a flow naturally, or use:
-
-```text
-/sequence <describe the flow>
-```
-
-The Mermaid source remains in the session and can be copied or pasted into a Mermaid editor. The Pi extension dependencies are pinned to Pi `0.84.1` because this uses its Markdown transformer API; update Pi and these pins together.
+### macOS
 
 On macOS, `./bootstrap link` also links Ghostty, Karabiner, and cmux configs.
 
