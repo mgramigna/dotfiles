@@ -91,11 +91,15 @@ The default Ubuntu setup links:
 
 - `~/.zshrc`
 - `~/.config/nvim`
-- `~/.config/opencode`
+- `~/.config/opencode/opencode.example.jsonc`
 - `~/.config/tmux`
 - `~/.config/starship`
 - `~/.config/herdr`
 - `~/.pi/agent`
+
+### OpenCode configuration
+
+If you don't already have `~/.config/opencode/opencode.jsonc`, copy [opencode.example.jsonc](home/.config/opencode/opencode.example.jsonc) to that path. Keep work-specific MCP servers and other local settings in `opencode.jsonc`, which Git ignores.
 
 ### Agent skills
 

@@ -75,7 +75,7 @@ echo
 echo "Links"
 check_link .zshrc "$HOME/.zshrc" "$ROOT/home/.zshrc"
 check_link nvim "$HOME/.config/nvim" "$ROOT/home/.config/nvim"
-check_link opencode "$HOME/.config/opencode/opencode.jsonc" "$ROOT/home/.config/opencode/opencode.jsonc"
+check_link opencode-example "$HOME/.config/opencode/opencode.example.jsonc" "$ROOT/home/.config/opencode/opencode.example.jsonc"
 check_link tmux "$HOME/.config/tmux" "$ROOT/home/.config/tmux"
 check_link starship "$HOME/.config/starship" "$ROOT/home/.config/starship"
 check_link pi-preferences-example "$HOME/.pi/agent/preferences.example.json" "$ROOT/home/.pi/agent/preferences.example.json"

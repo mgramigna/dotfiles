@@ -5,6 +5,7 @@ macos/.config/karabiner/automatic_backups
 
 # Tool local secrets / generated state
 home/.config/opencode/cli.json
+home/.config/opencode/opencode.jsonc
 home/.config/opencode/service.json
 
 # Pi local state / secrets
