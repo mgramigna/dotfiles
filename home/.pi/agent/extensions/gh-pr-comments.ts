@@ -5,13 +5,9 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import { DynamicBorder } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 
-const execFileAsync = promisify(execFile);
+import { requirePr, resolvePr, type GitHubPr } from "./lib/github-pr.ts";
 
-interface PrView {
-	number: number;
-	title: string;
-	url: string;
-}
+const execFileAsync = promisify(execFile);
 
 interface ReviewThreadComment {
 	author?: {
@@ -87,10 +83,6 @@ async function exec(args: string[], cwd: string): Promise<string | null> {
 	}
 }
 
-async function getGitRoot(cwd: string): Promise<string | null> {
-	return exec(["git", "rev-parse", "--show-toplevel"], cwd);
-}
-
 async function ghJson<T>(args: string[], cwd: string): Promise<T | null> {
 	const stdout = await exec(["gh", ...args], cwd);
 	if (!stdout) return null;
@@ -140,20 +132,8 @@ function commentPrompt(comment: PrComment, index: number): string {
 	return `Comment ${index + 1}\nAuthor: @${comment.author}${location}${url}${resolved}\n\n${comment.body}`;
 }
 
-async function getCurrentPr(cwd: string): Promise<PrView | null> {
-	return ghJson<PrView>(["pr", "view", "--json", "number,title,url"], cwd);
-}
-
-async function getOwnerAndRepo(cwd: string): Promise<{ owner: string; repo: string } | null> {
-	const repo = await exec(["gh", "repo", "view", "--json", "owner,name", "--jq", ".owner.login + \"/\" + .name"], cwd);
-	if (!repo?.includes("/")) return null;
-	const [owner, name] = repo.split("/", 2);
-	return owner && name ? { owner, repo: name } : null;
-}
-
-async function getPrComments(cwd: string, prNumber: number): Promise<PrComment[]> {
-	const repo = await getOwnerAndRepo(cwd);
-	if (!repo) return [];
+async function getPrComments(pr: GitHubPr): Promise<PrComment[]> {
+	const [owner, repo] = pr.repository.split("/", 2);
 
 	const query = `
 		query($owner: String!, $repo: String!, $number: Int!) {
@@ -202,16 +182,18 @@ async function getPrComments(cwd: string, prNumber: number): Promise<PrComment[]
 		[
 			"api",
 			"graphql",
+			"--hostname",
+			new URL(pr.repositoryUrl).hostname,
 			"-f",
 			`query=${query}`,
 			"-F",
-			`owner=${repo.owner}`,
+			`owner=${owner}`,
 			"-F",
-			`repo=${repo.repo}`,
+			`repo=${repo}`,
 			"-F",
-			`number=${prNumber}`,
+			`number=${pr.number}`,
 		],
-		cwd,
+		pr.cwd,
 	);
 
 	const pullRequest = response?.data?.repository?.pullRequest;
@@ -383,22 +365,30 @@ async function chooseComments(ctx: ExtensionCommandContext, comments: PrComment[
 }
 
 export default function (pi: ExtensionAPI) {
+	pi.registerCommand("pr-select", {
+		description: "Choose this session's PR, pass a number/URL, or clear the selection",
+		handler: async (args, ctx) => {
+			const target = args.trim();
+			const result = await resolvePr(pi, ctx, {
+				target: target === "clear" ? undefined : target,
+				interactive: true,
+				reselect: !target,
+				clear: target === "clear",
+			});
+			if (result.kind === "selected") ctx.ui.notify(`Selected PR #${result.pr.number}: ${result.pr.title}`, "info");
+			if (result.kind === "error") ctx.ui.notify(result.message, "error");
+			if (result.kind === "ambiguous") ctx.ui.notify("Use /pr-select <number or URL>.", "warning");
+			if (target === "clear" && result.kind === "cancelled") ctx.ui.notify("PR selection cleared", "info");
+		},
+	});
+
 	pi.registerCommand("pr-comments", {
-		description: "Select GitHub PR comments and ask pi to address them",
-		handler: async (_args, ctx) => {
-			const gitRoot = await getGitRoot(ctx.cwd);
-			if (!gitRoot) {
-				ctx.ui.notify("Not inside a git repository", "error");
-				return;
-			}
+		description: "Select PR comments to address, optionally passing a PR number or URL",
+		handler: async (args, ctx) => {
+			const pr = await requirePr(pi, ctx, args.trim());
+			if (!pr) return;
 
-			const pr = await getCurrentPr(gitRoot);
-			if (!pr) {
-				ctx.ui.notify("No GitHub PR found for the current branch", "error");
-				return;
-			}
-
-			const comments = await getPrComments(gitRoot, pr.number);
+			const comments = await getPrComments(pr);
 			if (comments.length === 0) {
 				ctx.ui.notify(`No comments found on PR #${pr.number}`, "info");
 				return;
