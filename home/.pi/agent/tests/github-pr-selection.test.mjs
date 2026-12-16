@@ -10,7 +10,7 @@ import registerComments from "../extensions/gh-pr-comments.ts";
 const repoUrl = "https://github.com/org/repo";
 const pr = (number, branch = `matt/pr-${number}`) => ({
   number, title: `PR ${number}`, url: `${repoUrl}/pull/${number}`,
-  state: "OPEN", headRefName: branch, headRefOid: `sha-${number}`,
+  author: { login: "matt" }, state: "OPEN", headRefName: branch, headRefOid: `sha-${number}`,
 });
 
 async function fixture(t, overrides = {}) {
@@ -41,7 +41,10 @@ else if (args[0] === 'pr' && args[1] === 'view') {
   out(found);
 } else if (args[0] === 'pr' && args[1] === 'list') {
   if (c.listFails) fail('network unavailable');
-  out(c.prs.filter(pr => pr.state === 'OPEN'));
+  const mine = args.includes('--author') && args[args.indexOf('--author') + 1] === '@me';
+  out(c.prs.filter(pr => pr.state === 'OPEN' && (!mine || pr.author.login === 'matt')));
+} else if (args[0] === 'api' && args[1] === 'user') {
+  out({login:'matt'});
 } else if (args[0] === 'api') out({data:{repository:{pullRequest:{
   comments:{nodes:[{author:{login:'alice'},body:'Standalone feedback'}]},
   reviews:{nodes:[{author:{login:'bob'},body:'Review feedback',state:'COMMENTED'}]},
@@ -158,7 +161,7 @@ test("gh infers the branch without a target or repository override", async t => 
   const f = await fixture(t, {branch:"matt/a"});
   assert.equal((await resolvePr(f.pi, f.ctx)).pr.number, 42);
   const calls = await f.calls();
-  assert.deepEqual(calls.map(c => c.args.slice(0, 3)), [["repo", "view", "--json"], ["pr", "view", "--json"]]);
+  assert.deepEqual(calls[1].args.slice(0, 3), ["pr", "view", "--json"]);
   assert.ok(!calls[1].args.includes("--repo"));
 });
 
@@ -175,6 +178,31 @@ test("PR selection always opens the picker even when the current branch has a PR
   await f.command("pr-select");
   assert.equal(f.entries.at(-1).data.url, pr(43).url);
   assert.equal((await f.calls()).some(c => c.args[0] === "pr" && c.args[1] === "view"), false);
+});
+
+test("branch inference and the picker skip PRs opened by others", async t => {
+  const other = {...pr(42), author:{login:"alice"}};
+  const f = await fixture(t, {branch:other.headRefName, prs:[other, pr(43)]});
+  assert.equal((await resolvePr(f.pi, f.ctx, {interactive:true})).pr.number, 43);
+  assert.equal(f.pickerCalls(), 1);
+  f.config.prs = [other];
+  await f.update();
+  const result = await resolvePr(f.pi, f.ctx, {interactive:true, reselect:true});
+  assert.equal(result.kind, "error");
+  assert.match(result.message, /no open PRs/);
+  assert.equal(f.pickerCalls(), 1);
+});
+
+test("explicit and saved PRs by others cannot load comments", async t => {
+  const f = await fixture(t, {prs:[{...pr(42), author:{login:"alice"}}]});
+  registerComments(f.pi);
+  await f.command("pr-comments", "42");
+  assert.equal(f.entries.length, 0);
+  f.pi.appendEntry("github-pr-selection", {cwd:f.ctx.cwd, repositoryUrl:repoUrl, url:pr(42).url});
+  await f.command("pr-comments");
+  assert.equal(f.notifications.length, 2);
+  for (const {message} of f.notifications) assert.match(message, /didn't create PR #42/);
+  assert.equal((await f.calls()).some(c => c.args[1] === "graphql"), false);
 });
 
 test("GitHub failures do not save a selection", async t => {
@@ -216,7 +244,7 @@ test("comments use the explicit PR and include conversation and review feedback"
   await f.command("pr-comments", "43");
   assert.match(rendered, /Standalone feedback/);
   assert.match(rendered, /Review feedback/);
-  const call = (await f.calls()).find(c => c.args[0] === "api");
+  const call = (await f.calls()).find(c => c.args[1] === "graphql");
   assert.ok(call.args.includes("number=43"));
   assert.ok(call.args.includes("owner=org"));
   assert.equal(f.entries.at(-1).data.url, `${repoUrl}/pull/43`);

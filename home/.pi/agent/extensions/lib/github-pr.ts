@@ -8,9 +8,10 @@ import { autocompleteSelect } from "../../shared/autocomplete-select";
 const execFileAsync = promisify(execFile);
 const SELECTION_ENTRY = "github-pr-selection";
 export const PR_SELECTION_CHANGED = "github-pr-selection-changed";
-const PR_FIELDS = "number,title,url,state,headRefOid,headRefName";
+const PR_FIELDS = "number,title,url,state,headRefOid,headRefName,author";
 
 interface PrView {
+	author: { login: string } | null;
 	number: number;
 	title: string;
 	url: string;
@@ -98,9 +99,12 @@ export async function resolvePr(
 		const enrich = (pr: PrView): GitHubPr => ({
 			...pr, cwd, repository: repository.nameWithOwner, repositoryUrl: repository.url,
 		});
-		const view = async (target: string) => enrich(await ghJson<PrView>([
-			"pr", "view", target, "--repo", repository.url, "--json", PR_FIELDS,
-		], cwd));
+		const isMine = async (pr: PrView) => {
+			const viewer = await ghJson<{ login: string }>([
+				"api", "user", "--hostname", new URL(repository.url).hostname,
+			], cwd);
+			return pr.author?.login.toLowerCase() === viewer.login.toLowerCase();
+		};
 		const remember = (pr: GitHubPr): PrResolution => {
 			if (options.interactive || options.target) {
 				saveSelection(pi, ctx, { cwd, repositoryUrl: repository.url, url: pr.url });
@@ -108,14 +112,22 @@ export async function resolvePr(
 			return { kind: "selected", pr };
 		};
 
-		if (options.target?.trim()) return remember(await view(normalizeTarget(options.target.trim(), repository)));
+		const target = options.target?.trim();
+		const saved = options.reselect ? null : selectedUrl(ctx, repository.url);
+		const ref = target ? normalizeTarget(target, repository) : saved;
+		if (ref) {
+			const pr = await ghJson<PrView>([
+				"pr", "view", ref, "--repo", repository.url, "--json", PR_FIELDS,
+			], cwd);
+			if (!(await isMine(pr))) {
+				return { kind: "error", message: `You didn't create PR #${pr.number}. Use /pr-select to choose one of yours.` };
+			}
+			return remember(enrich(pr));
+		}
 		if (!options.reselect) {
-			const saved = selectedUrl(ctx, repository.url);
-			if (saved) return { kind: "selected", pr: await view(saved) };
-
 			// With no target or --repo, gh resolves the PR for the checked-out branch.
 			const current = await ghJson<PrView>(["pr", "view", "--json", PR_FIELDS], cwd).catch(() => undefined);
-			if (current?.state === "OPEN") {
+			if (current?.state === "OPEN" && await isMine(current)) {
 				normalizeTarget(current.url, repository);
 				return remember(enrich(current));
 			}
@@ -123,16 +135,16 @@ export async function resolvePr(
 
 		// Repository-wide results may be unrelated to this checkout. Always ask, even for one PR.
 		const candidates = (await ghJson<PrView[]>([
-			"pr", "list", "--state", "open", "--limit", "100", "--repo", repository.url, "--json", PR_FIELDS,
+			"pr", "list", "--state", "open", "--author", "@me", "--limit", "100", "--repo", repository.url, "--json", PR_FIELDS,
 		], cwd)).map(enrich);
 
 		if (candidates.length === 0) {
-			return { kind: "error", message: "No open PRs found. Use /pr-select <number or URL>." };
+			return { kind: "error", message: "You have no open PRs in this repository." };
 		}
 		if (!options.interactive || !ctx.hasUI) return { kind: "ambiguous" };
 
 		const labels = candidates.map((pr) => `#${pr.number} ${pr.headRefName}: ${pr.title}`);
-		const title = "Select PR for this Pi session";
+		const title = "Select one of your PRs for this Pi session";
 		const choice = ctx.mode === "tui"
 			? await autocompleteSelect(ctx, {
 				title,

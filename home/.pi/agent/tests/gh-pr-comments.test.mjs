@@ -13,7 +13,8 @@ test("shows top-level PR conversation comments alongside review comments", async
     const gh = join(dir, "gh");
     await writeFile(gh, `#!/bin/sh
 case "$*" in
-  'pr view 42 --repo https://github.com/org/repo --json '* ) echo '{"number":42,"title":"Example","url":"https://github.com/org/repo/pull/42","state":"OPEN","headRefOid":"sha-42","headRefName":"matt/example"}' ;;
+  'api user --hostname github.com' ) echo '{"login":"matt"}' ;;
+  'pr view 42 --repo https://github.com/org/repo --json '* ) echo '{"author":{"login":"matt"},"number":42,"title":"Example","url":"https://github.com/org/repo/pull/42","state":"OPEN","headRefOid":"sha-42","headRefName":"matt/example"}' ;;
   'repo view --json nameWithOwner,url' ) echo '{"nameWithOwner":"org/repo","url":"https://github.com/org/repo"}' ;;
   'api graphql '* ) echo '{"data":{"repository":{"pullRequest":{"comments":{"nodes":[{"author":{"login":"alice"},"body":"Standalone feedback","url":"https://github.com/org/repo/pull/42#issuecomment-1","createdAt":"2026-01-01T00:00:00Z"}]},"reviews":{"nodes":[{"author":{"login":"bob"},"body":"Review feedback","state":"COMMENTED"}]},"reviewThreads":{"nodes":[]}}}}}' ;;
 esac
