@@ -105,6 +105,8 @@ If you don't already have `~/.config/opencode/opencode.jsonc`, copy [opencode.ex
 
 Install skills separately from [mgramigna/skills](https://github.com/mgramigna/skills) with `npx skills add mgramigna/skills`. Stow does not manage skills.
 
+Use `code-review` for read-only reviews. To post findings on a PR, ask the agent to use `leaving-pr-comments`.
+
 For background delegation, install `team`. Ask your agent to delegate a job, or in Pi run `/skill:team Delegate the parser fix to a team and run its tests`. Set defaults in the conversation or specify a worktree, models, or a separate reviewer for one job. No Pi extension is required.
 
 ### Pi configuration
@@ -117,12 +119,6 @@ For the custom extensions, copy [preferences.example.json](home/.pi/agent/prefer
 - Set `advisor.model` to a `provider/model-id`. Optional fields are `thinking`, `maxContextEntries` and `systemPrompt`. Use `/advisor config` to inspect the result.
 - `/fast on|off` and Ctrl+Shift+R persist `codexFast.enabled`. Priority processing defaults to off.
 - `typescriptLsp.enabled` defaults to true. Ctrl+Shift+L toggles diagnostics for the current session only.
-
-### Pi reviewer
-
-Run `/review <request>` for an independent adversarial review of a diff, commit, PR, document or idea. Keep chatting while it investigates. It inherits the current model with high reasoning; `--model` and `--thinking` override a single review.
-
-See [Reviewer](docs/reviewer.md) for commands, autocomplete, conversation context and review limits.
 
 ### macOS
 
